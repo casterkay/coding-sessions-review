@@ -1,0 +1,6 @@
+{
+  "name": "coding-sessions-review",
+  "description": "Audit whether a repository matches what you told your coding agents, from their session logs",
+  "repository": "https://github.com/casterkay/coding-sessions-review",
+  "license": "MIT"
+}

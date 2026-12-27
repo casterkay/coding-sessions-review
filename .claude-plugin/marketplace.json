@@ -1,0 +1,11 @@
+{
+  "name": "coding-sessions-review",
+  "owner": { "name": "casterkay" },
+  "plugins": [
+    {
+      "name": "coding-sessions-review",
+      "source": "./",
+      "description": "Audit whether a repository matches what you told your coding agents, from their session logs"
+    }
+  ]
+}
