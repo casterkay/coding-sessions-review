@@ -1,0 +1,20 @@
+skills/coding-sessions-review/SKILL.md
+  s_84b6f328412288::t_ffaaa1389df4b0 33-41,43,46-49
+  s_84b6f328412288::t_be912230d6f515 50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c03b3b7bc41e0698dbf3554dbe8064a9b2a2823b",
+  "prompts": {},
+  "sessions": {
+    "s_84b6f328412288": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a1a109aa-1b39-4441-bf70-00bd4fa4681b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "casterkay <34415979+casterkay@users.noreply.github.com>"
+    }
+  }
+}
