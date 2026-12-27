@@ -30,14 +30,24 @@ also holds credentials. If a guard blocks it, report that and go on.
 
 ## 2. Collect what the user said
 
+Read **every user message** in the export, in time order:
+
 ```bash
-node $S query $L --sender user --since 72      # every user message in the window, in time order
-node $S query $L --id 7c1e4a90#11-12           # one exchange, in full
-node $S query $L --search 'invoice|billing'    # who said what about a topic
+node $S query $L --sender user
 ```
 
-Read **every** user message in the window. A short one ("yes", "1. the first") takes its meaning from the agent message
-before it: query that range. Turn them into a list of **statements**, each with its reference (`7c1e4a90#12`):
+Read an agent's response only when a user message needs it, by its id. Ids run through the whole session, so what the
+user was replying to in `7c1e4a90#12` is usually `#11`:
+
+```bash
+node $S query $L --id 7c1e4a90#11
+```
+
+Look one up when the user's words depend on it ("yes", "1. the first", "drop that"), or to see whether a question was
+answered. Look up each session's last message too, whose id is the session's message count in `list`: it may be an
+agent's question still waiting for the user. To find who else spoke of a topic, use `--search 'invoice|billing'`.
+
+Turn the messages into a list of **statements**, each with its reference (`7c1e4a90#12`):
 
 - **Decision, request, constraint or correction:** what must now be true of the repository.
 - **Question:** what the user asked, and whether an agent answered it.
