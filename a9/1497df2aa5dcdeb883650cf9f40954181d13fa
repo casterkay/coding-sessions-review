@@ -1,0 +1,31 @@
+.claude-plugin/marketplace.json
+  s_84b6f328412288::t_5b31bd49e8a3e6 1-11
+.claude-plugin/plugin.json
+  s_84b6f328412288::t_70cf3385861db8 1-6
+LICENSE
+  s_84b6f328412288::t_73f53972d42b09 1-21
+README.md
+  s_84b6f328412288::t_68c3bf0043f064 1-82
+skills/audit-session-logs/SKILL.md
+  s_84b6f328412288::t_8708d4d817183c 1-81
+skills/audit-session-logs/session-logs.ts
+  s_84b6f328412288::t_60f1a32a66f58f 1-366
+test/session-logs.test.ts
+  s_84b6f328412288::t_e58846e9e530db 1-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a91497df2aa5dcdeb883650cf9f40954181d13fa",
+  "prompts": {},
+  "sessions": {
+    "s_84b6f328412288": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a1a109aa-1b39-4441-bf70-00bd4fa4681b",
+        "model": "unknown"
+      },
+      "human_author": "casterkay <34415979+casterkay@users.noreply.github.com>"
+    }
+  }
+}
