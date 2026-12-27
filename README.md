@@ -3,9 +3,9 @@
 Check that your repository matches what you told your coding agents.
 
 When you steer a project through many agent sessions, decisions get lost: a request nobody finished, an old term that
-survived a rename, a choice an agent made for you. This is an agent skill, `audit-session-logs`, with one script. The
-script exports your sessions to JSON and queries them; the skill has your agent trace each thing you said to the code
-and docs at HEAD, and report the mismatches.
+survived a rename, a choice an agent made for you. This is an agent skill with one script. The script
+exports your sessions to JSON and queries them; the skill has your agent trace each thing you said to the code and docs
+at HEAD, and report the mismatches.
 
 It reads Claude Code, Codex, Antigravity and OpenCode sessions from your own disk. The script makes no network calls.
 
@@ -18,7 +18,7 @@ claude plugin marketplace add casterkay/coding-sessions-review
 claude plugin install coding-sessions-review@coding-sessions-review
 ```
 
-For another agent, copy `skills/audit-session-logs` into its skills directory. The script needs Node 24 or later and
+For another agent, copy `skills/coding-sessions-review` into its skills directory. The script needs Node 24 or later and
 has no dependencies.
 
 Then ask your agent: *"Audit the repo against my session logs from the last 3 days."*
@@ -26,7 +26,7 @@ Then ask your agent: *"Audit the repo against my session logs from the last 3 da
 ## Use the script yourself
 
 ```bash
-S=skills/audit-session-logs/session-logs.ts
+S=skills/coding-sessions-review/session-logs.ts
 
 # From inside a repository: its sessions of the last 72 hours, and any that mention the project's old name
 node $S export --out /tmp/logs --since 72 --match 'oldname'
@@ -52,6 +52,7 @@ Each session becomes one file:
 }
 ```
 
+- **`directories`** lists every directory the session worked in, starting with the one it was opened in.
 - **User messages** are the prompts you typed or queued, slash commands that carry an instruction, and your answers to
   an agent's questions. Tool output, notifications, injected context and client commands such as `/compact` are left out.
 - **Agent messages** are each turn's final response, without the narration between tool calls. An interrupted turn has

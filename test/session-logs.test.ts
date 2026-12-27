@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
-import {abridge, antigravityTranscript, belongs, claudeTranscript, codexTranscript, find, openCodeTranscripts, sessionsOf, type Transcript, type Turn} from '../skills/audit-session-logs/session-logs.ts';
+import {abridge, antigravityTranscript, belongs, claudeTranscript, codexTranscript, find, openCodeTranscripts, sessionsOf, type Transcript, type Turn} from '../skills/coding-sessions-review/session-logs.ts';
 
 const at = (second: number) => `2026-10-28T10:00:${String(second).padStart(2, '0')}.000Z`;
 const said = (transcript: Transcript | null) => transcript!.turns.map(({sender, message}) => [sender, message]);

@@ -1,6 +1,6 @@
 /**
  * Exports coding-agent sessions to JSON, one file per session, and queries the files: the script of the
- * `audit-session-logs` skill. Node >= 24, no dependencies.
+ * `coding-sessions-review` skill. Node >= 24, no dependencies.
  *
  *   node session-logs.ts export --out DIR [--since WHEN] [--match REGEX] [--session ID,...] [--harness NAME,...]
  *   node session-logs.ts list DIR

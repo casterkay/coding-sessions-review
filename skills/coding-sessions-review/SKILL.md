@@ -1,9 +1,9 @@
 ---
-name: audit-session-logs
+name: coding-sessions-review
 description: Audit whether the repository at HEAD matches what the user said across their coding-agent sessions (Claude Code, Codex, Antigravity, OpenCode), tracing each decision and request to the code and docs. Also use to recover what the user said or an agent concluded in past sessions. Read-only.
 ---
 
-# Audit session logs
+# Coding sessions review
 
 The user steers a project by talking to agents, often several at once. The audit answers one question: **does HEAD say
 and do what the user said?** It ends in a report and leaves the repository as it found it.
