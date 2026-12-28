@@ -7,7 +7,7 @@ survived a rename, a choice an agent made for you. This is an agent skill with o
 exports your sessions to JSON and queries them; the skill has your agent trace each thing you said to the code and docs
 at HEAD, and report the mismatches.
 
-It reads Claude Code, Codex, Antigravity and OpenCode sessions from your own disk. The script makes no network calls.
+It reads Claude Code, Codex, Antigravity, T3 Code and OpenCode sessions from your own disk. The script makes no network calls.
 
 ## Install
 
@@ -32,8 +32,8 @@ S=skills/coding-sessions-review/session-logs.ts
 node $S export --out /tmp/logs --since 72 --match 'oldname'
 
 node $S list /tmp/logs
-node $S query /tmp/logs --sender user                 # only what you said
-node $S query /tmp/logs --id 7c1e4a90#12              # one message; #10-14 for a range
+node $S query /tmp/logs --sender user                 # only what you said; long messages lose their middle
+node $S query /tmp/logs --id 7c1e4a90#12              # one message in full; #10-14 for a range
 node $S query /tmp/logs --search 'pricing' --json     # text search (a regular expression), as JSON lines
 ```
 
@@ -69,6 +69,8 @@ Each session becomes one file:
   message (seen up to September 2025) yield no messages.
 - **Antigravity:** `~/.gemini/antigravity-cli` and `~/.gemini/antigravity`. Conversations without a saved transcript are
   skipped.
+- **T3 Code:** `~/.t3/userdata/statev2.sqlite`. A thread whose session another harness above exported is not repeated.
+  It records no answers to agents' questions, and in imported history an interrupted turn keeps its last reply.
 - **OpenCode:** `~/.local/share/opencode/opencode.db`, version 2, only with `--harness opencode`, because that database
   also holds credentials. Written from OpenCode's source and tested on synthetic data, not yet on a real database.
 

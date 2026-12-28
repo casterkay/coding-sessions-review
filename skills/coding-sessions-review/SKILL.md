@@ -1,6 +1,6 @@
 ---
 name: coding-sessions-review
-description: Audit whether the repository at HEAD matches what the user said across their coding-agent sessions (Claude Code, Codex, Antigravity, OpenCode), tracing each decision and request to the code and docs. Also use to recover what the user said or an agent concluded in past sessions. Read-only.
+description: Audit whether the repository at HEAD matches what the user said across their coding-agent sessions (Claude Code, Codex, Antigravity, T3 Code, OpenCode), tracing each decision and request to the code and docs. Also use to recover what the user said or an agent concluded in past sessions. Read-only.
 ---
 
 # Coding sessions review
@@ -35,6 +35,10 @@ Read **every user message** in the export, in time order:
 ```bash
 node $S query $L --sender user
 ```
+
+In a list, read the head and tail of a long message, which is what `query` prints by itself: the middle is usually
+pasted material. So read lists through `query`, not from the raw JSON. Open the full message by its id when the user's
+own words may lie in the middle (replies typed between pasted passages) or a statement depends on it.
 
 Read an agent's response only when a user message needs it, by its id. Ids run through the whole session, so what the
 user was replying to in `7c1e4a90#12` is usually `#11`:

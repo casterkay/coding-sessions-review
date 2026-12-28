@@ -13,8 +13,11 @@
  * A session is always exported whole, so a message keeps its id from one export to the next.
  *
  * A user message is a prompt the user typed, one queued while the agent worked, a slash command that carries an
- * instruction, or an answer to an agent's question. An agent message is a turn's final response: the text the harness
- * marks as ending the turn. Subagents and headless runs are left out: their prompts are not the user's.
+ * instruction, or an answer to an agent's question (T3 Code records none). An agent message is a turn's final response:
+ * the text the harness marks as ending the turn. Subagents and headless runs are left out: their prompts are not the
+ * user's.
+ *
+ * T3 Code drives the other harnesses: its copy of a session one of them exported adds only its directories and title.
  *
  * OpenCode is read only when `--harness` names it: its database also holds credentials, and a guard may protect it.
  */
@@ -29,7 +32,9 @@ import {zstdDecompressSync} from 'node:zlib';
 
 export type Sender = 'user' | 'agent';
 export type Turn = Readonly<{sender: Sender; at: string; message: string}>;
-export type Transcript = Readonly<{id: string; harness: string; title: string | null; directories: readonly string[]; turns: readonly Turn[]}>;
+export type Transcript = Readonly<{id: string; harness: string; title: string | null; directories: readonly string[]; turns: readonly Turn[];
+  /** Other harnesses' sessions of the same conversation, as `harness id`. */
+  copyOf?: readonly string[]}>;
 
 /** An exported file. A message's id counts from 1 within its session. */
 export type Session = Readonly<{id: string; harness: string; title: string | null; directories: readonly string[]; messages: readonly (Turn & {id: number})[]}>;
@@ -166,6 +171,51 @@ export function openCodeTranscripts(database: DatabaseSync, since: number): Tran
   });
 }
 
+// -------------------------------------------------------------------------------------------------------------- T3 Code
+
+/** The id each harness's own export gives a session. */
+const NATIVE: Record<string, (id: string) => string> = {
+  claudeAgent: (id) => `claude ${id.slice(0, 8)}`, codex: (id) => `codex ${id.slice(0, 13)}`, antigravity: (id) => `antigravity ${id.slice(0, 8)}`, opencode: (id) => `opencode ${id}`,
+};
+
+export function t3Transcripts(database: DatabaseSync, since: number): Transcript[] {
+  const threads = database.prepare(`SELECT t.thread_id AS id, t.title, p.workspace_root AS root, json_extract(t.payload_json, '$.worktreePath') AS worktree
+    FROM orchestration_v2_projection_threads t LEFT JOIN projection_projects p USING (project_id)
+    WHERE coalesce(json_extract(t.payload_json, '$.lineage.relationshipToParent'), '') != 'subagent'
+      AND t.thread_id IN (SELECT thread_id FROM orchestration_v2_projection_messages WHERE updated_at >= ?)`).all(new Date(since).toISOString()) as Json[];
+  const messages = database.prepare(`SELECT role, run_id AS run, streaming, m.created_at AS at, status,
+      json_extract(m.payload_json, '$.createdBy') AS author, json_extract(m.payload_json, '$.text') AS text
+    FROM orchestration_v2_projection_messages m LEFT JOIN orchestration_v2_projection_runs r USING (run_id) WHERE m.thread_id = ? ORDER BY m.created_at, m.rowid`);
+  const natives = database.prepare(`SELECT driver, json_extract(payload_json, '$.nativeThreadRef.nativeId') AS id
+    FROM orchestration_v2_projection_provider_threads WHERE thread_id = ? AND owner_node_id IS NULL`);
+  return threads.map(({id, title, root, worktree}) => {
+    const rows = messages.all(id) as Json[], turns: Turn[] = [];
+
+    // A turn's final response is the last text of its run; history imported from before runs has one turn per prompt.
+    const finals = new Map<unknown, Json>();
+    let prompts = 0;
+    for (const row of rows) {
+      if (row.role === 'user') prompts += 1;
+      else if (row.text.trim() !== '') finals.set(row.run ?? prompts, row);
+    }
+    const last = new Set(finals.values());
+    for (const row of rows) {
+      const text: string = row.text.trim();
+
+      // Imported history holds what the original harness injected, under the user's name.
+      const message = row.role === 'user'
+        ? row.author === 'user' && !text.startsWith('# AGENTS.md instructions') ? claudePrompt(text) : ''
+        : last.has(row) && row.streaming === 0 && (row.run === null || row.status === 'completed') ? text : '';
+      if (message !== '') turns.push({sender: row.role === 'user' ? 'user' : 'agent', at: row.at, message});
+    }
+    const copyOf = (natives.all(id) as Json[]).filter((native) => native.id !== null).map((native) => NATIVE[native.driver]?.(native.id) ?? native.driver);
+
+    // An imported thread is named after its native session; 13 characters are unique for both kinds of UUID.
+    const directories = [worktree, root].filter((directory) => directory !== null);
+    return {id: id.slice(id.lastIndexOf(':') + 1).slice(0, 13), harness: 't3code', title, directories, turns, copyOf};
+  });
+}
+
 // ------------------------------------------------------------------------------------------------- Reading transcripts
 
 let unreadable = 0;
@@ -236,13 +286,30 @@ const HARNESSES: Record<string, (since: number) => Promise<(Transcript | null)[]
     database.close();
     return transcripts;
   },
+  t3code: async (since) => {
+    const path = join(homedir(), '.t3/userdata/statev2.sqlite');
+    if (!existsSync(path)) return [];
+    const database = await openDatabase(path);
+    const transcripts = t3Transcripts(database, since);
+    database.close();
+    return transcripts;
+  },
 };
 
 // ----------------------------------------------------------------------------------------------------------- Exporting
 
 /** One session per id, its messages numbered: transcripts of one session join, and a prompt resent at once counts once. */
 export function sessionsOf(transcripts: readonly Transcript[]): Session[] {
-  return [...Map.groupBy(transcripts, ({harness, id}) => `${harness} ${id}`).values()].flatMap((group) => {
+  const key = ({harness, id}: Transcript) => `${harness} ${id}`;
+  const spoken = new Set(transcripts.filter(({turns}) => turns.length > 0).map(key));
+  const isCopy = ({copyOf = []}: Transcript) => copyOf.length > 0 && copyOf.every((native) => spoken.has(native));
+
+  // A copy joins the sessions it copies, adding where it worked but none of its messages.
+  const copies = transcripts.filter(isCopy).flatMap((copy) => copy.copyOf!.map((native) => {
+    const [harness, id] = native.split(' ') as [string, string];
+    return {...copy, harness, id, turns: []};
+  }));
+  return [...Map.groupBy([...transcripts.filter((transcript) => !isCopy(transcript)), ...copies], key).values()].flatMap((group) => {
     const turns: Turn[] = [], seen = new Set<string>();
     for (const turn of group.flatMap((transcript) => transcript.turns)) {
       const key = `${turn.sender} ${turn.at} ${turn.message}`, previous = turns.at(-1);
@@ -251,7 +318,7 @@ export function sessionsOf(transcripts: readonly Transcript[]): Session[] {
       if (turn.sender === 'user' && previous?.sender === 'user' && previous.message === turn.message) turns.pop();
       turns.push(turn);
     }
-    const {id, harness, title} = group[0]!, directories = [...new Set(group.flatMap((transcript) => transcript.directories))];
+    const {id, harness} = group[0]!, title = group.find((transcript) => transcript.title !== null)?.title ?? null, directories = [...new Set(group.flatMap((transcript) => transcript.directories))];
     return turns.length === 0 ? [] : [{id, harness, title, directories, messages: turns.map((turn, index) => ({id: index + 1, ...turn}))}];
   });
 }
@@ -320,7 +387,7 @@ async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   if (command === 'export') {
     const {values} = parseArgs({args, options: {
-      out: {type: 'string'}, since: {type: 'string'}, match: {type: 'string'}, session: {type: 'string'}, harness: {type: 'string', default: 'claude,codex,antigravity'},
+      out: {type: 'string'}, since: {type: 'string'}, match: {type: 'string'}, session: {type: 'string'}, harness: {type: 'string', default: 'claude,codex,antigravity,t3code'},
     }});
     const {out} = values, names = values.harness.split(','), since = instant(values.since), ids = values.session?.split(',');
     if (out === undefined) throw new Error('export needs --out DIR');

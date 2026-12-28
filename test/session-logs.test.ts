@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
-import {abridge, antigravityTranscript, belongs, claudeTranscript, codexTranscript, find, openCodeTranscripts, sessionsOf, type Transcript, type Turn} from '../skills/coding-sessions-review/session-logs.ts';
+import {abridge, antigravityTranscript, belongs, claudeTranscript, codexTranscript, find, openCodeTranscripts, sessionsOf, t3Transcripts, type Transcript, type Turn} from '../skills/coding-sessions-review/session-logs.ts';
 
 const at = (second: number) => `2026-10-28T10:00:${String(second).padStart(2, '0')}.000Z`;
 const said = (transcript: Transcript | null) => transcript!.turns.map(({sender, message}) => [sender, message]);
@@ -95,6 +99,66 @@ test('OpenCode: top-level sessions, with content in part rows or inline', () => 
   assert.deepEqual(said(transcripts[0]!), [['user', 'Rename it'], ['user', 'Q: To what?\nA: Shop, Store'], ['agent', 'Renamed.\nTests pass.'], ['agent', 'Inline.']]);
 });
 
+const t3Database = () => {
+  const database = new DatabaseSync(':memory:');
+  database.exec(`CREATE TABLE projection_projects (project_id, title, workspace_root);
+    CREATE TABLE orchestration_v2_projection_threads (thread_id, project_id, title, payload_json);
+    CREATE TABLE orchestration_v2_projection_messages (message_id, thread_id, run_id, role, streaming, created_at, updated_at, payload_json);
+    CREATE TABLE orchestration_v2_projection_runs (run_id, thread_id, status, payload_json);
+    CREATE TABLE orchestration_v2_projection_provider_threads (thread_id, owner_node_id, driver, payload_json);
+    INSERT INTO projection_projects VALUES ('p', 'Shop', '/work/shop');`);
+  const thread = (id: string, payload: object = {}) => database.prepare(`INSERT INTO orchestration_v2_projection_threads VALUES (?, 'p', 'Checkout', ?)`).run(id, JSON.stringify(payload));
+  const message = (threadId: string, second: number, role: string, text: string, {run = null as string | null, createdBy = role === 'user' ? 'user' : 'agent', streaming = 0} = {}) =>
+    database.prepare('INSERT INTO orchestration_v2_projection_messages VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(`${second}`, threadId, run, role, streaming, at(second), at(second), JSON.stringify({text, createdBy}));
+  const run = (id: string, status: string) => database.prepare(`INSERT INTO orchestration_v2_projection_runs VALUES (?, '', ?, '{}')`).run(id, status);
+  return {database, thread, message, run};
+};
+
+test('T3 Code: typed messages and the last text of each completed run, without subagents', () => {
+  const {database, thread, message, run} = t3Database();
+  thread('5d2f8b31-aaaa-4bbb-8ccc-222222222222', {worktreePath: '/trees/cart'});
+  thread('thread:delegated-task:1', {lineage: {relationshipToParent: 'subagent'}});
+  run('r1', 'completed');
+  run('r2', 'interrupted');
+  run('r3', 'running');
+  const say = (second: number, role: string, text: string, extra = {}) => message('5d2f8b31-aaaa-4bbb-8ccc-222222222222', second, role, text, extra);
+  say(1, 'user', 'Build the cart', {run: 'r1'});
+  say(2, 'assistant', 'Looking.', {run: 'r1'});
+  say(3, 'user', 'Keep it small', {run: 'r1'});
+  say(4, 'assistant', 'Built.', {run: 'r1'});
+  say(5, 'user', 'A task finished', {run: 'r2', createdBy: 'agent'});
+  say(6, 'user', 'Ship it', {run: 'r2'});
+  say(7, 'assistant', 'Shipping', {run: 'r2'});
+  say(8, 'user', '/compact', {run: 'r3'});
+  say(9, 'assistant', 'Half', {run: 'r3', streaming: 1});
+  message('thread:delegated-task:1', 1, 'user', 'Review it');
+  const [only, ...others] = t3Transcripts(database, 0);
+  assert.equal(others.length, 0);
+  assert.deepEqual(said(only!), [['user', 'Build the cart'], ['user', 'Keep it small'], ['agent', 'Built.'], ['user', 'Ship it']]);
+  assert.deepEqual([only!.id, only!.title, only!.directories], ['5d2f8b31-aaaa', 'Checkout', ['/trees/cart', '/work/shop']]);
+  assert.deepEqual(t3Transcripts(database, Date.parse(at(10))), []);
+});
+
+test('T3 Code: imported history keeps the last reply to each prompt, and yields to the session it copies', () => {
+  const {database, thread, message} = t3Database();
+  const id = 'import:codex:01a00000-1111-7222-8333-444444444444';
+  thread(id);
+  message(id, 1, 'user', '# AGENTS.md instructions for /work/shop');
+  message(id, 2, 'user', 'Rename it');
+  message(id, 3, 'assistant', 'Looking.');
+  message(id, 4, 'assistant', 'Renamed.');
+  message(id, 5, 'user', 'Another Claude session sent a message: done');
+  database.prepare(`INSERT INTO orchestration_v2_projection_provider_threads VALUES (?, NULL, 'codex', ?)`).run(id, JSON.stringify({nativeThreadRef: {nativeId: id.slice(13)}}));
+  const copy = t3Transcripts(database, 0)[0]!;
+  assert.deepEqual(said(copy), [['user', 'Rename it'], ['agent', 'Renamed.']]);
+  assert.deepEqual(sessionsOf([copy]).map((session) => session.harness), ['t3code']);
+
+  const native: Transcript = {id: '01a00000-1111', harness: 'codex', title: null, directories: ['/trees/cart'], turns: [{sender: 'user', at: at(0), message: 'Rename it'}]};
+  const [session, ...others] = sessionsOf([copy, native]);
+  assert.equal(others.length, 0);
+  assert.deepEqual([session!.harness, session!.title, session!.directories, session!.messages.length], ['codex', 'Checkout', ['/trees/cart', '/work/shop'], 1]);
+});
+
 const transcript = (id: string, turns: Turn[], extra = {}): Transcript => ({id, harness: 'codex', title: null, directories: ['/work/shop'], turns, ...extra});
 const turn = (second: number, sender: Turn['sender'], message: string): Turn => ({sender, at: at(second), message});
 
@@ -135,4 +199,14 @@ test('a long paste keeps its start and its end', () => {
   const short = abridge(`start${'x'.repeat(9000)}end`, 'aa#1');
   assert.match(short, /^start[^]*3008 characters left out; query --id aa#1[^]*end$/);
   assert.equal(abridge('x'.repeat(8000), 'aa#1').length, 8000);
+});
+
+test('a list abridges a long message, and its id prints it whole', (context) => {
+  const directory = mkdtempSync(join(tmpdir(), 'session-logs-'));
+  context.after(() => rmSync(directory, {recursive: true}));
+  const message = `start${'x'.repeat(5000)}middle${'x'.repeat(5000)}end`;
+  writeFileSync(join(directory, 'aa.json'), JSON.stringify(sessionsOf([transcript('aa', [turn(1, 'user', message)])])[0]));
+  const query = (...args: string[]) => execFileSync(process.execPath, ['skills/coding-sessions-review/session-logs.ts', 'query', directory, ...args], {encoding: 'utf8', stdio: 'pipe'});
+  assert.doesNotMatch(query(), /middle/);
+  assert.ok(query('--id', 'aa#1').includes(message));
 });
