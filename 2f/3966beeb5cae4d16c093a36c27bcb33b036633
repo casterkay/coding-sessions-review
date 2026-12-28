@@ -1,0 +1,25 @@
+README.md
+  s_e26f6b86e1ecef::t_52048159cb6c7c 10,35-36,72-73
+skills/coding-sessions-review/SKILL.md
+  s_e26f6b86e1ecef::t_0a05bbfe16980c 3,39-42
+skills/coding-sessions-review/session-logs.ts
+  s_e26f6b86e1ecef::t_bbf2c952e30dfd 16-20,35-37,174-218,289-296,303-312,321,390
+test/session-logs.test.ts
+  s_e26f6b86e1ecef::t_5ff241f1e04b18 2-5,8,102-161,203-212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2f3966beeb5cae4d16c093a36c27bcb33b036633",
+  "prompts": {},
+  "sessions": {
+    "s_e26f6b86e1ecef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a24cea57-68d5-49c3-9746-ca27acf33a07",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "casterkay <34415979+casterkay@users.noreply.github.com>"
+    }
+  }
+}
